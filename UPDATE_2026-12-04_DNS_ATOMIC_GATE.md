@@ -42,6 +42,22 @@ Mac M2 开发源码仍保留旧逻辑：一个地址族完整时允许它单独�
 
 ## 验证与发布
 
-本文件由本次修复流程补充。测试结果、Git commit、远端分支和推送状态以本次实际执行结果为准；未验证的项目不会预先标记为成功。
+以下均为本次实际执行结果：
 
-**注意：** 本次任务不重新部署 H213。H213 当前生产代码已包含此保护，本次目标是让 Mac M2 源码与生产逻辑保持一致，避免未来构建覆盖生产修复。
+- 针对性测试：`go test ./cmd/cf-betterip-web -run 'TestCompleteFamilyDNSResults|TestBuildDNSSyncTargetsLeavesAAAAEmptyWhenIPv4OnlyResultsArePassed' -count=1`，通过。
+- 完整测试：在只包含本次提交内容的干净 Git worktree 执行 `go test ./...`，全部通过。
+- 静态检查：在同一干净 worktree 执行 `go vet ./...`，通过。
+- 补丁检查：`git diff --cached --check`，通过。
+- CodeGraph：修改后增量同步，索引显示 up to date。
+
+Git 发布：
+
+- Commit：`fc38485c163f76d8ff3fa0d79d681f5a5613dcb0`
+- Message：`fix: enforce atomic dual-stack DNS publishing`
+- Repository：`https://github.com/samni728/better-cf`
+- Branch：`codex/ipv4-six-port-matrix`
+- 已核对 GitHub 远端分支 HEAD 与本地 commit SHA 完全一致。
+
+本次提交只包含 6 个相关文件：`README.md`、`CHANGELOG.md`、本更新说明、`connection_gate.go`、`main.go` 的 DNS 门槛相关改动，以及 `family_dns_policy_test.go`。Mac 工作区其他未提交修改和未跟踪文件均保留，未混入本次提交。操作前备份位于：`/Users/samni/Desktop/开发项目/cf-betterip-ser-backups/2026-12-04-pre-dual-stack-atomic-sync`。
+
+**部署边界：** 本次没有重新部署 H213。H213 原有生产修复保持不变；本次只将生产逻辑同步回 Mac M2，并已推送 GitHub，避免未来构建覆盖生产保护。
