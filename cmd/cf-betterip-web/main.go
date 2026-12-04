@@ -2893,19 +2893,29 @@ func (a *App) executeRunWithSeed(id string, settings Settings, trigger, sourceRu
 		a.store.appendRunLog(id, "info", "IPv6 未启用或数量为 0，跳过 IPv6 扫描与 AAAA 记录同步。")
 	}
 
-	if len(results) != required {
-		summary := fmt.Sprintf("所有已启用协议族已全部执行；IPv4 %d/%d，IPv6 %d/%d，共 %d/%d。数量不足，未执行 DNS 更新。",
+	publishableResults, ipv4Complete, ipv6Complete := completeFamilyDNSResults(results, ipv4TargetCount, ipv6TargetCount)
+	if len(publishableResults) == 0 {
+		summary := fmt.Sprintf("未满足双协议族 DNS 发布门槛；IPv4 %d/%d，IPv6 %d/%d，共收集 %d/%d。IPv4 与 IPv6 必须同时达到目标数量后才更新任何域名；本轮未执行 DNS 更新，现有 A/AAAA 记录保持不变。",
 			countFamily(results, 4), ipv4TargetCount, countFamily(results, 6), ipv6TargetCount, len(results), required)
 		if len(familyFailures) > 0 {
-			summary += " 失败原因：" + strings.Join(familyFailures, " | ")
+			summary += " 未完成原因：" + strings.Join(familyFailures, " | ")
 		}
-		a.store.finishRun(id, "failed", summary)
+		status := "failed"
+		if len(results) > 0 {
+			status = "partial"
+		}
+		a.store.finishRun(id, status, summary)
 		return
 	}
 
+	partialFamilies := !ipv4Complete || !ipv6Complete
+	if partialFamilies {
+		a.store.appendRunLog(id, "warn", fmt.Sprintf("仅发布达到目标数量且全部通过当前真连接准入的地址族：IPv4 %d/%d（完整=%t），IPv6 %d/%d（完整=%t）。未达标地址族的现有 DNS 记录保持不变。",
+			countFamily(results, 4), ipv4TargetCount, ipv4Complete, countFamily(results, 6), ipv6TargetCount, ipv6Complete))
+	}
 	a.store.updateRunProgress(id, "准备同步 DNS", 82, len(results), 0, "pending")
-	a.store.appendRunLog(id, "info", "扫描结果已全部保存，开始一次性替换 Cloudflare DNS。")
-	report, err := syncResultsToCloudflare(settings, results, func(message string) {
+	a.store.appendRunLog(id, "info", "开始同步完整地址族的 Cloudflare DNS；未达标地址族不会被清空或替换。")
+	report, err := syncResultsToCloudflare(settings, publishableResults, func(message string) {
 		a.store.appendRunLog(id, "info", message)
 	})
 	if err != nil {
