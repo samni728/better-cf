@@ -123,25 +123,19 @@ func validateDNSConnectionResults(settings Settings, results []IPTestResult) err
 	return nil
 }
 
-// completeFamilyDNSResults keeps A and AAAA publication atomic whenever both
-// address families are enabled. A complete family must not refresh alone while
-// the other enabled family is still below its target; existing DNS records for
-// both families remain untouched until the full dual-stack target is ready.
+// completeFamilyDNSResults selects only enabled address families that reached their target.
 func completeFamilyDNSResults(results []IPTestResult, ipv4TargetCount, ipv6TargetCount int) ([]IPTestResult, bool, bool) {
 	ipv4Complete := ipv4TargetCount <= 0 || countFamily(results, 4) >= ipv4TargetCount
 	ipv6Complete := ipv6TargetCount <= 0 || countFamily(results, 6) >= ipv6TargetCount
-	if !ipv4Complete || !ipv6Complete {
-		return nil, ipv4Complete, ipv6Complete
-	}
 	publishable := make([]IPTestResult, 0, len(results))
 	for _, result := range results {
 		switch result.IPVersion {
 		case 4:
-			if ipv4TargetCount > 0 {
+			if ipv4TargetCount > 0 && ipv4Complete {
 				publishable = append(publishable, result)
 			}
 		case 6:
-			if ipv6TargetCount > 0 {
+			if ipv6TargetCount > 0 && ipv6Complete {
 				publishable = append(publishable, result)
 			}
 		}
